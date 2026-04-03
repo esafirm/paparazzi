@@ -1,0 +1,59 @@
+apply plugin: 'org.jetbrains.kotlin.jvm'
+apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+apply plugin: 'application'
+
+application {
+  mainClass = 'app.cash.paparazzi.preview.runner.StandaloneRunner'
+}
+
+dependencies {
+  api projects.paparazzi
+  api projects.paparazziPreviewRuntime
+  implementation libs.compose.runtime
+  implementation libs.composeUi.material
+  implementation libs.androidx.appcompat
+  implementation libs.testParameterInjector
+  implementation libs.junit
+  implementation libs.moshi.core
+  implementation libs.moshi.kotlinReflect
+  implementation 'info.picocli:picocli:4.7.6'
+  implementation 'dev.zacsweers.kctfork:core:0.12.1'
+  implementation "org.jetbrains.kotlin:kotlin-compiler-embeddable:${libs.versions.kotlin.get()}"
+  implementation "org.jetbrains.kotlin:compose-compiler-gradle-plugin:${libs.versions.kotlin.get()}"
+  implementation 'io.github.classgraph:classgraph:4.8.179'
+}
+
+def osName = System.getProperty("os.name").toLowerCase(Locale.US)
+def osLabel = osName.startsWith("mac") ? (System.getProperty("os.arch").toLowerCase(Locale.US).startsWith("x86") ? 'mac' : 'mac-arm') : (osName.startsWith("windows") ? 'win' : 'linux')
+
+def layoutlibRuntimeConfiguration = configurations.create('layoutlibRuntime') {
+  canBeConsumed = false
+}
+def layoutlibResourcesConfiguration = configurations.create('layoutlibResources') {
+  canBeConsumed = false
+}
+
+dependencies {
+  add(layoutlibRuntimeConfiguration.name, variantOf(libs.tools.layoutlib.runtime) { classifier(osLabel) })
+  add(layoutlibResourcesConfiguration.name, libs.tools.layoutlib.resources)
+}
+
+def unzipLayoutlib = tasks.register('unzipLayoutlib', Copy) {
+  from({ layoutlibRuntimeConfiguration.collect { zipTree(it) } })
+  from({ layoutlibResourcesConfiguration.collect { zipTree(it) } })
+  into layout.buildDirectory.dir("layoutlib")
+}
+
+application {
+  applicationDefaultJvmArgs = ["-Dpaparazzi.layoutlib.runtime.root=\${APP_HOME}/layoutlib", "-Dpaparazzi.layoutlib.resources.root=\${APP_HOME}/layoutlib"]
+}
+
+tasks.named('installDist').configure {
+  dependsOn(unzipLayoutlib)
+  doLast {
+    copy {
+      from unzipLayoutlib
+      into "${destinationDir}/layoutlib"
+    }
+  }
+}
